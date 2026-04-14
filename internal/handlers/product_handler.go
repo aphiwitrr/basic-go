@@ -4,7 +4,6 @@ import (
 	"database/sql"
 
 	"basicgo/internal/model"
-	"basicgo/internal/repo"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -15,7 +14,11 @@ func (h *Handler) CreateProduct(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	product, err := repo.CreateProduct(h.db, req)
+	if err := h.validator.Struct(req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Validation failed: " + err.Error()})
+	}
+
+	product, err := h.productRepo.CreateProduct(req)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to create product"})
 	}
@@ -24,7 +27,7 @@ func (h *Handler) CreateProduct(c *fiber.Ctx) error {
 }
 
 func (h *Handler) ListProducts(c *fiber.Ctx) error {
-	products, err := repo.ListProducts(h.db)
+	products, err := h.productRepo.ListProducts()
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to list products"})
 	}
@@ -37,7 +40,7 @@ func (h *Handler) GetProduct(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid id"})
 	}
 
-	product, err := repo.GetProductByID(h.db, id)
+	product, err := h.productRepo.GetProductByID(id)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "product not found"})
@@ -59,7 +62,11 @@ func (h *Handler) UpdateProduct(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	product, err := repo.UpdateProduct(h.db, id, req)
+	if err := h.validator.Struct(req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Validation failed: " + err.Error()})
+	}
+
+	product, err := h.productRepo.UpdateProduct(id, req)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "product not found"})
@@ -76,7 +83,7 @@ func (h *Handler) DeleteProduct(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid id"})
 	}
 
-	if err := repo.DeleteProduct(h.db, id); err != nil {
+	if err := h.productRepo.DeleteProduct(id); err != nil {
 		if err == sql.ErrNoRows {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "product not found"})
 		}
