@@ -9,12 +9,14 @@ import (
 )
 
 const (
-	tableProducts      = "products"
-	queryInsertProduct = `INSERT INTO products (name, description, price, category) VALUES (?, ?, ?, ?)`
-	querySelectAll     = `SELECT * FROM products ORDER BY id ASC`
-	querySelectByID    = `SELECT * FROM products WHERE id = ?`
-	queryUpdateProduct = `UPDATE products SET name=?, description=?, price=?, category=? WHERE id=?`
-	queryDeleteProduct = `DELETE FROM products WHERE id=?`
+	tableProducts         = "products"
+	queryInsertProduct    = `INSERT INTO products (name, description, price, category) VALUES (?, ?, ?, ?)`
+	querySelectAll        = `SELECT * FROM products ORDER BY id ASC`
+	querySelectByID       = `SELECT * FROM products WHERE id = ?`
+	querySelectByTypeID   = `SELECT p.* FROM products p JOIN product_types pt ON p.id = pt.product_id WHERE pt.type_id = ?`
+	querySelectByCategory = `SELECT p.* FROM products p JOIN product_types pt ON p.id = pt.product_id WHERE p.category = ?`
+	queryUpdateProduct    = `UPDATE products SET name=?, description=?, price=?, category=? WHERE id=?`
+	queryDeleteProduct    = `DELETE FROM products WHERE id=?`
 
 	queryInsertProductType  = `INSERT INTO product_types (product_id, type_id) VALUES (?, ?)`
 	queryDeleteProductTypes = `DELETE FROM product_types WHERE product_id=?`
@@ -26,7 +28,9 @@ const (
 type ProductRepository interface {
 	CreateProduct(req model.CreateProductRequest) (model.Product, error)
 	ListProducts() ([]model.Product, error)
+	GetProductsByTypeID(typeID int64) ([]model.Product, error)
 	GetProductByID(id int64) (model.Product, error)
+	GetProductByCategory(category string) (model.Product, error)
 	UpdateProduct(id int64, req model.UpdateProductRequest) (model.Product, error)
 	DeleteProduct(id int64) error
 }
@@ -109,6 +113,58 @@ func (r *productRepo) ListProducts() ([]model.Product, error) {
 	}
 
 	return products, nil
+}
+
+func (r *productRepo) GetProductsByTypeID(typeID int64) ([]model.Product, error) {
+	products := []model.Product{}
+	err := r.db.Select(&products, querySelectByTypeID, typeID)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(products) == 0 {
+		return products, nil
+	}
+
+	// We need to fetch types for exactly these products to populate the .Types slice
+	var mappings []productTypeMapping
+	if err := r.db.Select(&mappings, querySelectAllProductTypes); err != nil && err != sql.ErrNoRows {
+		return nil, err
+	}
+
+	typeMap := make(map[int64][]model.ProductType)
+	for _, m := range mappings {
+		typeMap[m.ProductID] = append(typeMap[m.ProductID], m.ProductType)
+	}
+
+	for i, p := range products {
+		if t, ok := typeMap[p.ID]; ok {
+			products[i].Types = t
+		} else {
+			products[i].Types = []model.ProductType{}
+		}
+	}
+
+	return products, nil
+}
+
+func (r *productRepo) GetProductByCategory(category string) (model.Product, error) {
+	var p model.Product
+	err := r.db.Get(&p, querySelectByCategory, category)
+	if err != nil {
+		return p, err
+	}
+
+	types, err := r.getProductTypes(p.ID)
+	if err != nil && err != sql.ErrNoRows {
+		return p, err
+	}
+	if types == nil {
+		types = []model.ProductType{}
+	}
+	p.Types = types
+
+	return p, nil
 }
 
 func (r *productRepo) GetProductByID(id int64) (model.Product, error) {

@@ -7,14 +7,14 @@ import (
 	"basicgo/internal/db"
 	"basicgo/internal/handlers"
 
-	"github.com/gofiber/fiber/v2"
 	_ "github.com/go-sql-driver/mysql"
+	"github.com/gofiber/fiber/v2"
 )
 
 func main() {
 	dsn := os.Getenv("DB_DSN")
 	if dsn == "" {
-		dsn = "root:password@tcp(127.0.0.1:3306)/testdb?parseTime=true"
+		dsn = "root:password@tcp(127.0.0.1:3306)/cafedb?parseTime=true"
 	}
 
 	database, err := db.Open(dsn)
